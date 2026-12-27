@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a1730"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Чистый лёд">
+<link rel="manifest" href="app.webmanifest?v=092">
+<title>СКТО | Чистый лёд</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/keeper-32.png?v=092">
+<link rel="icon" type="image/png" sizes="48x48" href="icons/keeper-48.png?v=092">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/keeper-180.png?v=092">
+<link rel="stylesheet" href="ice.css?v=092">
+</head>
+<body data-mode="menu">
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs><symbol id="botSymbol" viewBox="0 0 24 24"><ellipse cx="12" cy="11" rx="9" ry="5"/><path d="M3 11v4c0 6 18 6 18 0v-4"/><ellipse cx="12" cy="10" rx="3" ry="1.5"/></symbol>
+<symbol id="lens" viewBox="0 0 24 24"><ellipse cx="9.5" cy="17.5" rx="8" ry="3.6"/><path d="M9 17 20 2M14 5l5 4M16 3l5 4M20 2l2 1"/></symbol>
+<symbol id="gift" viewBox="0 0 24 24"><path d="M3 9h18v4H3zM5 13v8h14v-8M12 9v12M12 9C-2 9 10-5 12 9c14 0 2-14 0 0Z"/></symbol>
+<symbol id="brand" viewBox="0 0 62 38"><path fill="#ff4939" d="M1 30h25l-4 6H2zm9-11h23l-5 7H7zm11-11h19l-5 7H17zM46 2h13L36 36H24z"/><path fill="currentColor" d="M43 32h10q5 0 8-4-1 8-10 8H40z"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M4 9H1.5v6H6l6 5V4L6 9zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M4 9H1.5v6H6l6 5V4L6 9zM16 9l6 6m-6 0 6-6"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M7.5 5v14m9-14v14"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M5 4q0-2 2-1l14 8q1.5 1 0 2L7 21q-2 1-2-1z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="bucket" viewBox="0 0 24 24"><path d="M3 9h18l-2.5 12h-13zM5 9c0-9 14-9 14 0M3 12h17"/></symbol>
+<symbol id="flake" viewBox="0 0 24 24"><path d="M12 1v22M2.5 6.5l19 11M2.5 17.5l19-11M9 3l3 3 3-3M9 21l3-3 3 3M2 10l4-1-1-4m14 14-1-4 4-1M2 14l4 1-1 4M19 5l-1 4 4 1"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+<symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#ffbf51" stroke="none"/><circle cx="12" cy="12" r="8" stroke="#dc7d24"/><path d="M12 6l1.8 4 4.2.3-3.1 3 .9 4.2L12 15l-3.8 2.5.9-4.2-3.1-3 4.2-.3z" fill="#fff1ae" stroke="none"/></symbol>
+</defs></svg>
+<canvas id="world" aria-label="Конькобежная арена в Туле"></canvas>
+<div id="found" role="status" hidden></div><div id="dawn"></div><div id="shade"></div><div id="fade"></div>
+<section id="cinema" aria-label="Кат-сцена">
+ <div id="bubble" hidden><b></b><span></span></div>
+ <button id="skip" hidden>Пропустить</button>
+</section>
+<section class="overlay" id="restart"><div class="panel">
+ <small>Чистый лёд</small><h2 id="restartTitle"></h2><p id="restartInfo"></p>
+ <button class="cta" id="confirmRun">Начать</button><button class="plain" id="cancelRun">Отмена</button>
+</div></section>
+<section class="overlay" id="closed"><div class="panel">
+ <h2>До встречи на льду!</h2><p>Теперь можно закрыть вкладку.</p><button class="cta" id="returnMenu">В меню</button>
+</div></section>
+<section class="overlay" id="album"><div class="albumCard">
+ <div class="bar"><h2>Находки</h2><button id="closeAlbum" class="icon" aria-label="Закрыть находки">✕</button></div>
+ <div class="pages"><div class="binder">
+  <nav id="categories" aria-label="Разделы находок"></nav>
+  <div class="shelf" id="objects"></div><small id="clue"></small>
+ </div><div id="detail"></div></div>
+</div></section>
+<section id="menu">
+ <div class="brand"><svg><use href="#brand"/></svg>СКТО</div>
+ <div id="hero">
+   <h1>ЧИСТЫЙ<br><span>ЛЁД</span></h1>
+   <p id="story">Вечерняя смена в «Заречье».<br>Вроде обещали небольшой снег…</p>
+   <div id="mainOptions"><button id="start" class="cta" disabled><svg><use href="#play"/></svg><span>Загрузка…</span></button><button id="fresh" hidden>Новая игра</button><button id="plus" hidden>Новая игра +</button></div>
+   <div id="secondary"><button id="myAlbum">Находки</button><button id="exit">Выход</button></div>
+ </div>
+ <div id="location"><svg><use href="#pin"/></svg>Тула&nbsp; · &nbsp;«Заречье»</div>
+</section>
+<div id="tools">
+ <button class="icon" id="scanner" aria-label="Искатель всякого" hidden><svg><use href="#lens"/></svg></button>
+ <button class="icon" id="soundBtn" aria-label="Включить звук"><svg><use href="#mute"/></svg></button>
+ <button class="icon" id="settingsBtn" aria-label="Настроить управление"><svg viewBox="0 0 24 24"><path d="M10 2h4l.6 3.2 2 .9 2.8-1.6 2 3.5-2.6 2.1v3.8l2.6 2.1-2 3.5-2.8-1.6-2 .9L14 22h-4l-.6-3.2-2-.9-2.8 1.6-2-3.5 2.6-2.1v-3.8L2.6 8l2-3.5 2.8 1.6 2-.9Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
+ <button class="icon" id="full" aria-label="Полный экран"><svg><use href="#expand"/></svg></button>
+ <button class="icon" id="shopBtn" aria-label="Улучшения"><svg viewBox="0 0 24 24"><path d="M4 20V4m8 16V4m8 16V4M1 8h6m2 8h6m2-6h6" stroke-width="2.6"/></svg></button>
+ <button class="icon" id="pauseBtn" aria-label="Пауза"><svg><use href="#pause"/></svg></button>
+</div>
+<section id="game">
+ <div id="hud">
+  <div class="stat"><div><span>Арена</span><strong id="percent"></strong></div><div class="track"><i id="progress"></i></div></div>
+  <div class="stat"><div><svg><use href="#bucket"/></svg><strong id="load"></strong></div><div class="track"><i id="level"></i></div></div>
+  <div class="stat money"><svg><use href="#coin"/></svg><strong id="cash"></strong></div>
+ </div>
+ <div id="aim"></div><div id="guide"><b></b><span></span></div>
+ <div id="prompt"></div>
+ <div id="toast" role="status"></div>
+ <div id="cameraStick" aria-label="Обзор"><div><svg viewBox="0 0 24 24"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div></div>
+ <div id="stick" aria-label="Движение"><div></div></div>
+ <button id="action"><svg><use href="#flake"/></svg><span>Убирать</span></button>
+ <button id="robotAction" hidden></button>
+ <button id="inspectRack" hidden>Осмотреть стойку</button>
+ <div id="base"><button id="vehicleAction" hidden>Сесть в трактор</button><button id="thaw" class="cta" hidden>Отогреть замок</button><button id="drop" class="cta"></button></div>
+ <div id="help"></div><div id="fleet"></div>
+</section>
+<section id="controls" aria-label="Настройка стиков">
+ <div class="ctrlTop"><h2>Управление</h2><button id="resetControls">Сбросить</button><button id="applyControls">Готово</button></div>
+ <div class="ctrlGrid">
+ <div><b>Движение</b>
+ <label>Размер <input id="moveSize" type="range" min="78" max="130" step="1"><output></output></label>
+ <label>Отклик <input id="moveSense" type="range" min="50" max="200" step="5"><output></output></label></div>
+ <div><b>Камера</b>
+ <label>Размер <input id="lookSize" type="range" min="78" max="130" step="1"><output></output></label>
+ <label>Чувствительность <input id="lookSense" type="range" min="50" max="200" step="5"><output></output></label></div>
+ </div><p>Перетащи круги в удобное положение</p>
+</section>
+<section class="overlay" id="shop"><div class="workshop">
+ <div class="bar"><h2 id="shopTitle">Мастерская</h2><nav id="rackTabs"><button>Инструменты</button><button>Помощники</button><button>Искатель</button></nav><span><svg><use href="#coin"/></svg><b id="balance"></b></span><button id="closeShop" class="icon" aria-label="Закрыть">✕</button></div>
+ <nav id="tabs"><button>Инструмент</button><button>Персонаж</button><button>Помощники</button><button>Арена</button><button hidden>Трактор</button><button>Искатель</button></nav>
+ <div id="list"></div><div id="economy"></div>
+</div></section>
+<div id="rotate"><svg viewBox="0 0 72 72"><rect x="11" y="21" width="50" height="30" rx="5"/><path d="M52 32v8M17 13Q36 -1 55 13M55 5v8h-9M55 59Q36 73 17 59M17 67v-8h9"/></svg><h2>Поверни телефон</h2><p>Для игры нужен горизонтальный экран.<br>Подойдёт любая сторона.</p></div>
+<section class="overlay" id="paused"><div class="panel">
+ <small>СКТО &nbsp; / &nbsp; Арена</small><h2>Пауза</h2>
+ <p id="manual"></p><p id="status"></p>
+ <button class="cta" id="resume">Продолжить</button>
+ <div class="pauseLinks"><button class="plain" id="pauseFull">На весь экран</button><button class="plain" id="configure">Управление</button><button class="plain" id="pauseAlbum">Находки</button><button class="plain" id="back">В меню</button></div>
+</div></section>
+<section class="overlay" id="end"><div class="panel">
+ <small>Арена &nbsp; / &nbsp; 100%</small><h2>Чистый лёд!</h2>
+ <p>Лёд блестит, проход свободен, все 24 ряда готовы. Можно и чаю выпить.</p>
+ <button class="cta" id="view">Осмотреть арену</button><button class="plain" id="again">В меню</button>
+</div></section>
+<div id="screenNotice" role="status" hidden></div>
+<div id="error" hidden>Не удалось открыть 3D-сцену. Обнови страницу или открой ссылку в Safari или Chrome с поддержкой WebGL.</div>
+<script src="vendor/three.min.js?v=092"></script><script src="robots.js?v=092"></script><script src="vehicle.js?v=092"></script><script src="flight.js?v=092"></script><script src="sim.js?v=092"></script>
+<script src="rink.js?v=092"></script><script src="tractor-view.js?v=092"></script><script src="stand.js?v=092"></script><script src="props.js?v=092"></script>
+<script src="software.js?v=092"></script><script src="robot-view.js?v=092"></script><script src="codes.js?v=092"></script><script src="season.js?v=092"></script><script src="lap.js?v=092"></script><script src="actors.js?v=092"></script><script src="room.js?v=092"></script><script src="kolomna.js?v=092"></script><script src="keepsakes.js?v=092"></script><script src="director.js?v=092"></script><script src="story.js?v=092"></script><script src="view.js?v=092"></script><script src="sound.js?v=092"></script><script src="controls.js?v=092"></script><script src="viewport.js?v=092"></script><script src="workshop.js?v=092"></script><script src="helpers.js?v=092"></script><script src="game.js?v=092"></script>
+</body></html>
