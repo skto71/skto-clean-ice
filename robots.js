@@ -42,9 +42,9 @@ function makeRobots(G){
   if(s.tractor.driving||!b||held(s))return false;
   b.mode='hand';return true
  }
- function buy(s){
-  if(!G.facingRack(s)||s.paid===G.total||s.robots.length>=limit||G.coins(s)<price||held(s))return false;
-  s.spent+=price;s.robots.push({mode:'hand',t:period});return true
+ function buy(s,allowStorage=false){
+  if(!G.facingRack(s)||s.paid===G.total||s.robots.length>=limit||G.coins(s)<price||held(s)&&!allowStorage)return false;
+  s.spent+=price;s.robots.push({mode:held(s)?'bag':'hand',t:period});return true
  }
  function clear(p){
   const {x,z}=p,v=abs(z);

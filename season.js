@@ -286,7 +286,7 @@ function makeSeason(G){
   return true
  }
  function snapshot(s){
-  return {scanner:!!s.journal.scanner,owned:s.owned,level:s.level,kits:s.kits.map(o=>({...o})),upgrades:{...s.upgrades},tuning:s.tuning.map(o=>({...o})),
+  return {scanner:!!s.journal.scanner,owned:s.owned,toolMask:G.inventory(s),level:s.level,kits:s.kits.map(o=>({...o})),upgrades:{...s.upgrades},tuning:s.tuning.map(o=>({...o})),
    flames:s.tractor.flames,robots:s.robots.length,drones:s.drones.filter(d=>!d.retiring).map(({worker,gen,burner})=>({worker,gen,burner})),
    walls:s.journal.walls,buried:s.journal.buried}
  }
@@ -296,6 +296,7 @@ function makeSeason(G){
   const data=JSON.parse(JSON.stringify(inherit));
   const {owned,level,kits,upgrades,tuning,flames,robots,drones}=data;
   Object.assign(s,{owned,level,kits,upgrades,tuning});
+  if(data.toolMask!==undefined)s.toolMask=data.toolMask;
   Object.assign(j,{plus:true,scanner:!!data.scanner});
   if(owned===G.TRACTOR){
    s.thaw=3;s.tractor.flames=flames;

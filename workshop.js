@@ -19,39 +19,39 @@ function toolArt(id){
 function renderToolPane(list,s,id,atRack,actions){
  const G=IceSim,number=x=>Number(x.toFixed(2)).toLocaleString('ru-RU');
  const coin='<svg aria-hidden="true"><use href="#coin"/></svg>';
- const car=id===G.TRACTOR,count=atRack?G.tools.length:Math.min(G.TORCH,s.owned)+1,unit=G.preview(s,id);
- const [name,price]=G.tools[id],bought=id<=s.owned,equipped=!s.tractor.driving&&id===s.level&&!G.robots.held(s);
+ const car=id===G.TRACTOR,ids=atRack?G.tools.map((_,i)=>i):G.handTools(s),count=ids.length,unit=G.preview(s,id);
+ const [name,price]=G.tools[id],bought=G.owns(s,id),equipped=!s.tractor.driving&&id===s.level&&!G.robots.held(s)&&!s.journal?.scanning;
  const canTake=bought&&!equipped&&G.canEquip(s,id);
  const cap=G.capacity(unit),rate=1/G.interval(unit),size=G.volume(unit);
  const available=G.coins(s);
  const arrow=(direction)=>'<button class="cycle" aria-label="'+(direction<0?'Предыдущий':'Следующий')+' инструмент" data-shift="'+direction+'" '+(count===1?'disabled':'')+'><svg viewBox="0 0 24 24"><path d="'+(direction<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7')+'"/></svg></button>';
- const selection=car&&!atRack?'<div class="gearSelect"><div class="index">'+(s.tractor.driving?'За рулём':'На стоянке')+'</div>'+toolArt(id)+'<h3>Трактор</h3><button class="take">'+(s.tractor.driving?'Выйти':'Найти трактор')+'</button></div>':'<div class="gearSelect"><div class="index">'+(id+1)+' / '+count+'</div><div class="carousel">'+arrow(-1)+toolArt(id)+arrow(1)+'</div><h3>'+name+'</h3>'+
+ const selection=car&&!atRack?'<div class="gearSelect"><div class="index">'+(s.tractor.driving?'За рулём':'На стоянке')+'</div>'+toolArt(id)+'<h3>Трактор</h3><button class="take">'+(s.tractor.driving?'Выйти':'Найти трактор')+'</button></div>':'<div class="gearSelect"><div class="index">'+(ids.indexOf(id)+1)+' / '+count+'</div><div class="carousel">'+arrow(-1)+toolArt(id)+arrow(1)+'</div><h3>'+name+'</h3>'+
   (!atRack?'<button class="take" '+(!canTake?'disabled':'')+'>'+(s.tractor.driving?'Сначала выйди':equipped?'✓ В руках':canTake?'Взять':'Сначала сдай снег')+'</button>':'')+'</div>';
  let html,footer;
  if(atRack){
-  let reason=bought?'':id!==s.owned+1?'Сначала купи «'+G.tools[id-1][0]+'».':G.blocked(s,'tool',id);
+  let reason=bought?'':G.blocked(s,'tool',id);
   if(!bought&&s.paid===G.total)reason='Смена завершена.';
-  const hints=['Собирай понемногу и сдавай снег у выхода.','Работает быстрее варежек.','За раз берёт вдвое больше ложки.','Красный совок с металлической кромкой.','Черпай снег ведром. Вместимость растёт на 24 ед.','Откроет покупку курьеров и сборщиков.','Топит снег. Оплата приходит сразу.','На 3-м уровне нагрева отогревает замок.',bought?'Машина остаётся там, где ты вышел.':'Купи ключи и садись в кабину у гаража.'];
+  const hints=['Собирай понемногу и сдавай снег у выхода.','Работает быстрее варежек.','Черпай снег порциями, как суп.','Красный совок с металлической кромкой.','Черпай снег ведром. Вместимость растёт на 24 ед.','Откроет покупку курьеров и сборщиков.','Топит снег. Оплата приходит сразу.','На 3-м уровне нагрева отогревает замок.',bought?'Машина остаётся там, где ты вышел.':'Купи ключи и садись в кабину у гаража.'];
   const buyNow=!bought&&!reason&&available>=price;
-  const stats=[['За секунду',number(rate*size)+' ед.'],[car?'За проход':'За взмах',number(size)+' ед.'],['Захват',number(G.reach(unit)*2)+' м'],['Вместимость',cap+' ед.']];
+  const stats=[['За секунду',number(rate*size)+' ед.'],[car?'За проход':'За взмах',number(size)+' ед.'],['Захват',number(G.reach(unit)*2)+' м'],[car?'База + бункер':'Рюкзак + инструмент',G.binSize(s)+' + '+G.bonus(unit)+' = '+cap]];
   html='<section class="rackInfo"><div class="statusLine">'+(equipped?'В руках':bought?'Куплено':reason?'Заблокировано':'Можно открыть')+'</div><div class="specs">'+stats.map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join('')+'</div><p>'+(reason||hints[id])+'</p>'+
    '<button class="purchase" '+(!canTake&&!buyNow&&!(car&&bought)?'disabled':'')+'>'+(bought?(car?'Найти трактор':equipped?'✓ Уже в руках':canTake?'Взять':'Сначала сдай снег'):(reason?'Цена ':car?'Ключи · ':'Купить ')+number(price)+coin)+'</button></section>';
-  footer=!bought&&!reason&&available<price?'До покупки осталось собрать '+number(price-available)+' ед. снега.':'';
+  footer=!bought&&s.carry>cap?'Груз останется у тебя. Чтобы взять новый инструмент, сначала сдай снег.':!bought&&!reason&&available<price?'До покупки осталось собрать '+number(price-available)+' ед. снега.':'';
  }else{
   const variants=[
-    ['rate','Скорость',car?'цикл./с':'взм./с',k=>G.tools[id][3]**-1*(1+.1*k)],
-    ['size','Объём','ед.',k=>G.tools[id][2]*(1+.12*k+(id===G.TORCH?.09*s.upgrades.heat:0))],
-    ['area','Захват','м',k=>G.tools[id][4]*2*(1+.095*k)]];
+    ['rate','Скорость',car?'цикл./с':'взм./с',k=>G.stat(id,'rate',k)],
+    ['size','Объём','ед.',k=>G.stat(id,'size',k,s.upgrades.heat)],
+    ['area','Захват','м',k=>G.stat(id,'area',k)]];
   if(id===G.TORCH)variants.push(['heat','Нагрев','%',k=>k*9]);
   const fire=car?'<div class="branch"><div class="trait"><b>Огнемёты</b><small>Без разгрузки</small></div><div class="rail"><i class="'+(s.tractor.flames?'filled':'next')+'">'+(s.tractor.flames?'✓':'1')+'</i></div><button class="rankUp" data-skill="flames" '+(s.tractor.flames||available<G.vehicle.fee||s.paid===G.total?'disabled':'')+'>'+(s.tractor.flames?'Готово':number(G.vehicle.fee)+coin)+'</button></div>':'';
   html='<div class="branches'+(car||id===G.TORCH?' heatPanel':'')+'">'+variants.map(v=>gearBranch(s,id,...v)).join('')+fire+'</div>';
-  footer=car?(s.tractor.flames?'Снег тает сразу. Монеты зачисляются на месте.':'Сдавай снег у гаража или нижнего приёмника.') :s.owned===G.TRACTOR?'Все инструменты куплены.':id===G.TORCH?'Для замка нужен нагрев 3/4.':'Новые инструменты на стойке у выхода А1.';
+  footer=car?(s.tractor.flames?'Снег тает сразу. Монеты зачисляются на месте.':'Сдавай снег у гаража или нижнего приёмника.') :G.nextTool(s)<0?'Все инструменты куплены.':id===G.TORCH?'Для замка нужен нагрев 3/4.':'Новые инструменты на стойке у выхода А1.';
  }
  list.innerHTML='<div class="gearPane">'+selection+html+'</div>';
  const find=list.parentNode.querySelector('#economy');
  find.replaceChildren();
  if(footer){const span=document.createElement('span');span.textContent=footer;find.append(span)}
- if(!atRack&&s.owned<G.TRACTOR){
+ if(!atRack&&G.nextTool(s)>=0){
   const route=document.createElement('button');route.className='rackRoute';route.textContent='К стойке →';route.onclick=actions.find;find.append(route)
  }
  list.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>actions.turn(+b.dataset.shift));

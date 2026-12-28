@@ -52,8 +52,8 @@ garage.pad=nodes.slice(0,ground).filter(n=>n.x>=0&&n.x<=5.25&&abs(n.z-garage.z)<
 const insideGarage=new Set(garage.pad);lower.pad=pad(lower,.43);
 // Name, price, snow per stroke, seconds per stroke, half width.
 const tools=[
- ['Варежки',0,1,.65,.56],['Ложка',12,1,.43,.63],['Половник',36,2,.49,.69],
- ['Совок СРЦ-01',105,3,.44,.8],['Ведро',540,6,.45,1.04],
+ ['Варежки',0,1,.65,.56],['Ложка',12,1.3,.56,.63],['Половник',36,2,.49,.69],
+ ['Совок СРЦ-01',105,3,.44,.8],['Ведро',540,6,.40,1.04],
  ['Ручной комбайн',2450,11,.34,1.36],['Строительный фен',8200,18,.30,1.66],
  ['Огнемёт',19700,30,.28,2.1],['Трактор',61000,65,.23,2.8]
 ];
@@ -80,13 +80,28 @@ const shared=upgrades.filter(k=>!branches.includes(k)&&!droneSkill(k));
 const slots=u=>tools.map(()=>Object.fromEntries(branches.map(k=>[k,u?u[k]:0])));
 const rank=(s,k,id=s.level)=>droneSkill(k)?kit(s,id!==false)[k]:branches.includes(k)?s.tuning[id][k]:s.upgrades[k];
 const maxRank=k=>prices[k].length;
+// v6 saves without a mask owned every tool up to s.owned. Keep that high-water mark
+// for tractor eligibility and the drone category, but never grant skipped tools.
+const inventory=s=>s.toolMask??((1<<(s.owned+1))-1);
+const validId=id=>Number.isInteger(id)&&id>=0&&id<tools.length;
+const owns=(s,id)=>validId(id)&&!!(inventory(s)&(1<<id));
+const handTools=s=>tools.map((_,i)=>i).filter(i=>i<TRACTOR&&owns(s,i));
+function nextTool(s,affordable=false){
+ const available=i=>!owns(s,i)&&(!affordable||(!blocked(s,'tool',i)&&tools[i][1]<=coins(s)));
+ for(let i=s.owned+1;i<=TRACTOR;i++)if(available(i))return i;
+ for(let i=1;i<s.owned;i++)if(available(i))return i;
+ return -1
+}
 function preview(s,id){
- const tuning=s.tuning.slice();
- if(id>s.owned)tuning[id]=s.tuning[s.owned];
- return {...s,level:id,tuning,tractor:{...s.tractor,driving:false}}
+ const p={...s,level:id,tractor:{...s.tractor,driving:false}};
+ if(!owns(s,id)){
+  p.tuning=s.tuning.slice();p.tuning[id]={rate:0,size:0,area:0};
+  if(id===TORCH)p.upgrades={...s.upgrades,heat:0}
+ }
+ return p
 }
 function canEquip(s,id){
- return !s.tractor.driving&&Number.isInteger(id)&&id>=0&&id<TRACTOR&&id<=s.owned&&s.carry<=capacity(preview(s,id))
+ return !s.tractor.driving&&owns(s,id)&&id<TRACTOR&&s.carry<=capacity(preview(s,id))
 }
 function equip(s,id){
  if(!canEquip(s,id))return false;
@@ -102,14 +117,22 @@ function facingRack(s){
 }
 function start(){return {v:6,tractor:api.vehicle.start(),sortie:1,robots:[],kits:[{motor:0,hold:0},{motor:0,hold:0}],owned:0,tuning:slots(),thaw:0,x:12.38,z:0,pitch:-.39,yaw:-.61,level:0,carry:0,paid:0,spent:0,
  upgrades:Object.fromEntries(shared.map(k=>[k,0])),drones:[],clean:new Uint8Array(nodes.length)}}
-const binSize=s=>bins[s.upgrades.bin],personal=s=>binSize(s)+(s.level>=COMBINE?90:s.level===4?24:0);
-const capacity=s=>working(s)===TRACTOR?binSize(s)+3600:personal(s),coins=s=>s.paid-s.spent;
+const coins=s=>s.paid-s.spent;
+const storage=[0,2,5,10,24,90,90,90,3600];
+const binSize=s=>bins[s.upgrades.bin],bonus=(s,id=working(s))=>storage[id];
+const personal=s=>binSize(s)+bonus(s,s.level),capacity=s=>binSize(s)+bonus(s);
 const load=s=>s.tractor.driving?s.tractor.load:s.carry;
 function addLoad(s,qty){if(s.tractor.driving)s.tractor.load+=qty;else s.carry+=qty}
 const velocity=s=>3.15*(1+.065*s.upgrades.walk);
-const volume=s=>tools[working(s)][2]*(1+.12*rank(s,'size',working(s))+(working(s)===TORCH?.09*s.upgrades.heat:0));
-const interval=s=>tools[working(s)][3]/(1+.1*rank(s,'rate',working(s)));
-const reach=s=>tools[working(s)][4]*(1+.095*rank(s,'area',working(s)));
+// Adjacent tools meet at 98% of the next base stat. Heat and size add independently.
+function stat(id,k,level,heat=0){
+ const value=t=>k==='rate'?1/t[3]:k==='size'?t[2]:t[4]*2;
+ const base=value(tools[id]),cap=id===TRACTOR?base*({rate:1.4,size:1.48,area:1.38}[k]):value(tools[id+1])*.98;
+ const warm=id===TORCH&&k==='size'?base*.09:0;
+ return base+(cap-base-warm*maxRank('heat'))*level/maxRank(k)+warm*heat
+}
+const performanceOf=(s,k)=>stat(working(s),k,rank(s,k,working(s)),s.upgrades.heat);
+const volume=s=>performanceOf(s,'size'),interval=s=>1/performanceOf(s,'rate'),reach=s=>performanceOf(s,'area')/2;
 const kit=(s,worker=true)=>s.kits[worker?1:0];
 const count=(s,worker)=>s.drones.filter(d=>d.worker===worker&&!d.retiring).length;
 const generation=(s,worker)=>s.drones.find(d=>d.worker===worker&&!d.retiring)?.gen||0;
@@ -120,24 +143,34 @@ function cargo(s,worker,gen=generation(s,worker)||1){
  return Math.round(capacity(s)*(.23+.01*gen+.01*hold))
 }
 const droneModels=['Лёгкий','Стандарт','Про'];
-const dronePrices=[[1650,4900,10300],[3850,9900,19900]];
-const fleetPrices=[[350,750,1350],[750,1550,2900]];
+const dronePrices=[1500,2000,2900];
+// Separate permanent generation unlocks by type. The entry model is available for free.
+const research=[[0,4900,10300],[0,9900,19900]],discounted=[[0,750,1350],[0,1550,2900]];
+const licenses=(s,w)=>(kit(s,w).licenses||0)|((1<<Math.max(1,generation(s,w)))-1);
 function droneOffer(s,worker,gen){
  const current=generation(s,worker),qty=count(s,worker);
  const replace=current>0&&gen>current?qty:0;
- const cost=s.owned===TRACTOR?fleetPrices[+worker][gen-1]:Math.round(dronePrices[+worker][gen-1]*Math.pow(1+(gen===current?qty:0),1.3));
+ const valid=typeof worker==='boolean'&&Number.isInteger(gen)&&gen>=1&&gen<=3;
+ const cost=valid?dronePrices[gen-1]:Infinity;
+ const fee=valid&&!(licenses(s,worker)&(1<<(gen-1)))?(s.owned===TRACTOR?discounted:research)[+worker][gen-1]:0;
  let reason='';
- if(s.owned<COMBINE)reason='Сначала купи ручной комбайн.';
- else if(!Number.isInteger(gen)||gen<1||gen>3||gen<current)reason='Поколение снято с продажи.';
- else if(gen>current+1)reason='Сначала купи поколение '+(gen-1)+'.';
+ if(s.owned<COMBINE)reason='Нужен комбайн, фен или огнемёт.';
+ else if(!valid||gen<current)reason='Поколение снято с продажи.';
  else if(replace&&s.drones.some(d=>d.worker===worker&&d.retiring))reason='Дождись возвращения прежней группы.';
  else if(s.paid===total)reason='Смена завершена.';
- return {cost,replace,reason,current,qty}
+ return {cost,fee,replace,reason,current,qty}
 }
-function buyDrone(s,worker,gen,confirmed=0){
- if(!facingRack(s)||typeof worker!=='boolean')return false;
- const {cost,replace,reason}=droneOffer(s,worker,gen);
- if(reason||confirmed!==replace||!Number.isFinite(cost)||coins(s)<cost)return false;
+function unlockDrone(s,worker,gen){
+ if(!facingRack(s))return false;
+ const {fee,reason}=droneOffer(s,worker,gen);
+ if(reason||!fee||coins(s)<fee)return false;
+ kit(s,worker).licenses=licenses(s,worker)|(1<<(gen-1));
+ s.spent+=fee;return true
+}
+function buyDrone(s,worker,gen,confirmed=0,amount=1){
+ if(!facingRack(s)||![1,5,10].includes(amount))return false;
+ const {cost,fee,replace,reason}=droneOffer(s,worker,gen);
+ if(reason||fee||confirmed!==replace||replace&&amount!==1||coins(s)<cost*amount)return false;
  if(replace){
   for(const d of s.drones)if(d.worker===worker){
    d.retiring=true;
@@ -146,8 +179,8 @@ function buyDrone(s,worker,gen,confirmed=0){
   }
   s.drones=s.drones.filter(d=>!d.retiring||d.phase!=='wait'||d.cargo);
  }
- s.spent+=cost;
- s.drones.push({worker,gen,retiring:false,x:home.x,z:home.z,cargo:0,t:0,phase:'wait',goal:-1,burner:false,used:0});
+ s.spent+=cost*amount;
+ for(let j=0;j<amount;j++)s.drones.push({worker,gen,retiring:false,x:home.x,z:home.z,cargo:0,t:0,phase:'wait',goal:-1,burner:false,used:0});
  return true
 }
 const aboard=s=>s.drones.reduce((v,d)=>v+d.cargo,0);
@@ -162,27 +195,47 @@ function zone(s){
  if(s.tractor.driving)return distance(s,api.vehicle.depot)<4.8?'garage':open(s,lower)&&distance(s,lower)<5?'lower':'';
  return distance(s,home)<3?'home':open(s,lower)&&distance(s,lower)<2.45?'lower':''}
 function unload(s){if(!zone(s))return 0;let a=load(s);s.paid+=a;addLoad(s,-a);return a}
+const burnerPrice=s=>s.owned===TRACTOR?2200:9600;
+const needsBurner=d=>d.worker&&!d.burner&&!d.retiring;
+function burnerLock(s){
+ if(s.paid===total)return 'Смена завершена.';
+ if(s.owned<COMBINE||!count(s,true))return 'Сначала купи сборщика.';
+ if(kit(s).motor<maxRank('motor')||kit(s).hold<maxRank('hold'))return 'Улучши двигатель и отсек до 4/4.';
+ return ''
+}
+function installBurners(s,amount){
+ if(burnerLock(s))return false;
+ const queue=s.drones.filter(needsBurner);
+ const n=amount==='all'?queue.length:amount,price=n*burnerPrice(s);
+ // Check the whole order before crediting any snow still on board.
+ if(!Number.isSafeInteger(n)||n<1||n>queue.length||coins(s)<price)return false;
+ s.spent+=price;
+ for(let i=0;i<n;i++)api.aircrew.ignite(s,queue[i]);
+ return true
+}
 const burnerIndex=k=>/^burner-[0-9]+$/.test(k)?Number(k.slice(7)):-1;
-function price(s,k,id=s.level){
- if(k==='tool')return tools[s.owned+1]?.[1]??Infinity;
+function price(s,k,id=k==='tool'?nextTool(s):s.level){
+ if(k==='tool')return validId(id)&&!owns(s,id)?tools[id][1]:Infinity;
  if(k==='worker'||k==='courier')return droneOffer(s,k==='worker',generation(s,k==='worker')||1).cost;
  const d=s.drones[burnerIndex(k)];
- if(d?.worker&&!d.burner&&!d.retiring)return s.owned===TRACTOR?2200:9600;
+ if(d&&needsBurner(d))return burnerPrice(s);
  const base=prices[k]?.[rank(s,k,id)]??Infinity;
  return droneSkill(k)&&s.owned===TRACTOR?Math.round(base*.25):base
 }
-function blocked(s,k,id=s.level){
- if((branches.includes(k)||k==='heat')&&(!Number.isInteger(id)||id<0||id>s.owned))return 'Инструмент пока не куплен.';
- if(k==='tool'&&s.owned===TORCH){
+function blocked(s,k,id=k==='tool'?nextTool(s):s.level){
+ if((branches.includes(k)||k==='heat')&&!owns(s,id))return 'Инструмент пока не куплен.';
+ if(k==='tool'&&(!validId(id)||owns(s,id)))return 'Нет доступной покупки.';
+ if(k==='tool'&&id===TRACTOR){
+  if(!owns(s,TORCH))return 'Нужен огнемёт с нагревом 3/4, чтобы открыть гараж.';
   if(!open(s,garage))return 'Откопай гараж. Маршрут есть во вкладке «Арена».';
   if(s.upgrades.heat<3)return 'Для замка нужен нагрев огнемёта 3-го уровня.';
   if(s.thaw<3)return 'Подойди к гаражу и нажми «Отогреть замок».'
  }
  if(k==='heat'&&id!==TORCH)return 'Доступно с огнемётом.';
  if(['worker','courier','motor','hold'].includes(k)||burnerIndex(k)>=0){
-  if(s.owned<COMBINE)return 'Откроется после покупки ручного комбайна.';
+  if(s.owned<COMBINE)return 'Нужен комбайн, фен или огнемёт.';
   if(droneSkill(k)&&!count(s,id!==false))return 'Купи дрон этого типа на стойке.';
-  if(burnerIndex(k)>=0&&(kit(s).motor<4||kit(s).hold<4))return 'Улучши мотор и грузовой отсек до 4-го уровня.'
+  if(burnerIndex(k)>=0)return burnerLock(s)
  }
  return ''
 }
@@ -191,15 +244,17 @@ function thawLock(s,dt){
  if(!canThaw(s)||!Number.isFinite(dt)||dt<=0)return false;
  s.thaw=Math.min(3,s.thaw+dt);return true
 }
-function buy(s,k,id=k==='tool'?s.owned+1:s.level){
+function buy(s,k,id=k==='tool'?nextTool(s):s.level){
  if(k==='worker'||k==='courier')return buyDrone(s,k==='worker',generation(s,k==='worker')||1);
- if(k==='tool'&&(!facingRack(s)||id!==s.owned+1))return false;
+ if(k==='tool'&&!facingRack(s))return false;
  if(blocked(s,k,id))return false;
  const cost=price(s,k,id);
  if(!Number.isFinite(cost)||coins(s)<cost||s.paid===total)return false;
  if(k==='tool'){
-  s.tuning[id]={...s.tuning[s.owned]};
-  api.robots.pack(s);s.owned=id;if(id!==TRACTOR)s.level=id
+  s.toolMask=inventory(s)|(1<<id);s.owned=Math.max(s.owned,id);
+  s.tuning[id]={rate:0,size:0,area:0};
+  if(id===TORCH)s.upgrades.heat=0;
+  if(id!==TRACTOR&&canEquip(s,id))equip(s,id)
  }else if(branches.includes(k))s.tuning[id][k]++;
  else if(droneSkill(k))kit(s,id!==false)[k]++;
  else if(burnerIndex(k)>=0)api.aircrew.ignite(s,s.drones[burnerIndex(k)]);
@@ -337,6 +392,9 @@ function restore(raw){
    !s.kits.every(o=>['hold','motor'].every(k=>Number.isInteger(o[k])&&o[k]>=0&&o[k]<=maxRank(k))))return;
   if(!Number.isFinite(s.thaw)||s.thaw<0||s.thaw>3||typeof s.clean!=='string'||s.clean.length!==nodes.length||/[^0-9a-o]/.test(s.clean))return;
   if(!Number.isInteger(s.owned)||!tools[s.owned]||s.level>s.owned||s.tuning.length!==tools.length)return;
+  const mask=inventory(s);
+  if(!Number.isInteger(mask)||mask<1||mask>=(1<<tools.length)||!owns(s,0)||!owns(s,s.level)||!owns(s,s.owned)||mask>=(1<<(s.owned+1)))return;
+  if(s.kits.some(k=>k.licenses!==undefined&&(!Number.isInteger(k.licenses)||k.licenses<1||k.licenses>7)))return;
   if(!s.tuning.every(o=>branches.every(k=>Number.isInteger(o[k])&&o[k]>=0&&o[k]<=maxRank(k))))return;
   if(!Number.isInteger(s.level)||s.level>=TRACTOR||!tools[s.level]||!shared.every(k=>Number.isInteger(s.upgrades[k])&&s.upgrades[k]>=0&&s.upgrades[k]<=prices[k].length))return;
   if(![s.paid,s.spent,s.carry,s.sortie].every(n=>Number.isSafeInteger(n)&&n>=0)||coins(s)<0||s.carry>personal(s)||s.sortie>4294967295)return;
@@ -392,7 +450,7 @@ function migrate(old){
  }
  return restore(serialize(s))
 }
-const api={working,load,addLoad,binSize,personal,covered,nearby,kit,generation,droneModels,droneOffer,buyDrone,rack,facingRack,canEquip,equip,preview,rank,maxRank,branches,portal,COMBINE,DRYER,TORCH,TRACTOR,melts,lines,blocked,canThaw,thawLock,start,total,ground,nodes,stands,sectors,location,rows,step,depth,rise,R,half,cx,spacing,nx,nz,home,garage,lower,open,tools,capacity,velocity,volume,interval,reach,flight,cargo,count,aboard,done,price,buy,upgrades,coins,zone,target,unload,near,height,elevation,move,scoop,droneTick,serialize,restore,clamp,distance,tier,radius};
+const api={inventory,owns,handTools,nextTool,bonus,stat,unlockDrone,needsBurner,burnerLock,burnerPrice,installBurners,working,load,addLoad,binSize,personal,covered,nearby,kit,generation,droneModels,droneOffer,buyDrone,rack,facingRack,canEquip,equip,preview,rank,maxRank,branches,portal,COMBINE,DRYER,TORCH,TRACTOR,melts,lines,blocked,canThaw,thawLock,start,total,ground,nodes,stands,sectors,location,rows,step,depth,rise,R,half,cx,spacing,nx,nz,home,garage,lower,open,tools,capacity,velocity,volume,interval,reach,flight,cargo,count,aboard,done,price,buy,upgrades,coins,zone,target,unload,near,height,elevation,move,scoop,droneTick,serialize,restore,clamp,distance,tier,radius};
 api.vehicle=(typeof module!=='undefined'?require('./vehicle.js'):root.makeVehicle)(api);
 api.aircrew=(typeof module!=='undefined'?require('./flight.js'):root.makeFlight)(api);
 api.robots=(typeof module!=='undefined'?require('./robots.js'):root.makeRobots)(api);
