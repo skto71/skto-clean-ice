@@ -312,7 +312,7 @@ body{--u:1vh;--top:max(9px,calc(3 * var(--u)),env(safe-area-inset-top));--bottom
 /* Rack and companion inventory share the fixed header and scrollable work area. */
 #rackTabs{display:none}
 .inspect #rackTabs,.models,.speedLine,.robotButtons{display:flex;align-items:center;gap:6px}
-#rackTabs button,.models button,.pickUnit{padding:7px 12px;border-radius:9px;color:#c8daf2;background:#233e62;font-size:var(--type)}
+#rackTabs button,.models button{padding:7px 12px;border-radius:9px;color:#c8daf2;background:#233e62;font-size:var(--type)}
 #rackTabs button.selected{background:linear-gradient(115deg,#ff593c,#ea322f);color:#fff}
 #shop .helpers{grid-template-columns:31% minmax(0,1fr)}
 .helperTypes{display:flex;flex-direction:column;gap:var(--gap);position:relative}
@@ -329,9 +329,16 @@ body{--u:1vh;--top:max(9px,calc(3 * var(--u)),env(safe-area-inset-top));--bottom
 .helpers .speedLine{justify-content:space-evenly;background:#0d2441;border-radius:10px;padding:var(--gap);color:#aae3ff}
 .helpers .robotButtons .purchase:first-child{background:#2c5074;color:white}
 .helpers .robotButtons .purchase:disabled{opacity:.63}
-.helpers .branch.burner{grid-template-columns:minmax(0,1fr) auto clamp(78px,11vw,109px)}
-.burner .rankUp{grid-column:3}
-.pickUnit{padding:6px 9px;border:1px solid #6793bd;font-size:.9em}
+.fleetBuy{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.fleetBuy .purchase{padding-inline:3px;white-space:nowrap;gap:3px;font-size:.95em}
+.helpers .branch.burner{grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:6px}
+.batch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.fitBatch{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:44px;padding:4px 1px;border-radius:9px;background:linear-gradient(115deg,#ffda85,#ffaf45);color:#132540;font-size:.95em;line-height:1.12}
+.fitBatch:disabled{background:#2c4667;color:#bed3ec;opacity:1}
+.fitBatch small{display:flex;align-items:center;gap:2px;color:inherit;white-space:nowrap;font-size:max(11px,.85em)}
+.fitBatch svg{width:1em;height:1em}
+.allDone{color:#8deeda;text-align:center}
+@container(max-height:181px){.fitBatch{min-height:36px;padding:1px}.helpers .branch.burner{padding-block:2px}}
 .helpers .branches:after{display:none}
 .linked{--half-link:clamp(5px,1.275vw,14px)}
 .linked .helperTypes button[aria-pressed=true]{position:relative}
@@ -364,8 +371,11 @@ body{--u:1vh;--top:max(9px,calc(3 * var(--u)),env(safe-area-inset-top));--bottom
  .helpers .helperTypes button{grid-template-columns:27% 1fr;font-size:12px;gap:4px}
  .helpers .rackInfo{font-size:12px}
  .models button{font-size:11px;padding-inline:3px!important}
- .helpers .branch.burner{grid-template-columns:minmax(0,1fr) auto 68px}
- .helpers .pickUnit{padding:5px}
+ .fleetBuy .purchase{font-size:11px}
+ .fleetBuy .purchase svg,.fitBatch svg{display:none}
+ .helpers .branch.burner{grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);gap:3px;padding-inline:3px}
+ .batch{gap:3px}
+ .fitBatch small{font-size:11px}
  .helperTypes button{padding:2px 4px}
 }
 @media(max-width:510px){.inspect .bar h2{display:none}.helperTypes .helperIcon{display:none}.helpers .helperTypes button{grid-template-columns:1fr;padding-left:9px}}

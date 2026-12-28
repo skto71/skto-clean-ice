@@ -13,9 +13,9 @@ function helperIcon(id,gen=1){
 function createHelperShop(actions){
  const G=IceSim,R=G.robots,names=['Курьер','Сборщик','Робот-пылесос'];
  const num=n=>Number(n.toFixed(2)).toLocaleString('ru-RU'),coin='<svg aria-hidden="true"><use href="#coin"/></svg>';
- let id=0,gen=1,confirm=0,unit=0,cursor=0;
+ let id=0,gen=1,confirm=0,cursor=0;
  function select(s,i){
-  id=i;gen=i===2?1:G.generation(s,!!i)||1;confirm=unit=0
+  id=i;gen=i===2?1:G.generation(s,!!i)||1;confirm=0
  }
  function show(list,s,rack){
   const balance=G.coins(s),worker=id===1,bots=s.drones.filter(d=>d.worker===worker&&!d.retiring);
@@ -33,17 +33,17 @@ function createHelperShop(actions){
   if(id===2){
    const count=R.active(s);
    const full=s.robots.length>=R.limit;
-   const locked=full||holding||balance<R.price||s.paid===G.total;
+   const locked=full||balance<R.price||s.paid===G.total;
    right='<strong>Только трибуны · до '+R.limit+' шт.</strong>'+
     hint(rack?'Сам чистит кресла и ступени. Монеты поступают сразу. Закончив сектор, ищет свободный или помогает соседям.':
      'В инвентаре '+stock+' · на трибунах '+count+(holding?' · в руках 1':'')+'. Можно поднять рядом с собой. Улучшений нет.')+
     hint('Зелёный силуэт — можно поставить. Красный — выбери другое место.');
-   if(rack)right+=buy(full?'Достигнут предел':holding?'Сначала убери робота из рук':'Купить '+R.price+coin,locked);
+   if(rack)right+=buy(full?'Достигнут предел':(holding?'В инвентарь · ':'Купить ')+R.price+coin,locked);
    else right+='<div class="robotButtons">'+buy(s.tractor.driving?'Сначала выйди':holding?'В инвентарь':'Взять в руки',s.tractor.driving||!holding&&!stock,'hand')+buy('Найти на трибуне',!count,'locate')+'</div>';
-   footer='Убирает по 1 ед. за 3,6 с. На базу не возвращается.'
+   footer=rack&&holding?'Один в руках · в инвентаре '+stock+'. Следующий попадёт в инвентарь.':'Убирает по 1 ед. за 3,6 с. На базу не возвращается.'
   }else if(rack){
-   const {reason,cost,replace,current}=info;
-   const offered=!reason&&balance>=cost;
+   const {reason,cost,fee,replace}=info;
+   const offered=!reason&&balance>=cost&&!fee;
    const change=replace&&!reason;
    const warning=(worker?'Сборщики':'Курьеры')+' · '+replace+' → 1. '+
     (replace===1?'Старый дрон завершит рейс и вернётся':'Старые дроны завершат рейсы и вернутся')+' на базу. '+
@@ -56,27 +56,38 @@ function createHelperShop(actions){
    }else{
     right='<div class="models">'+G.droneModels.map((label,i)=>'<button data-gen="'+(i+1)+'" aria-pressed="'+(i+1===gen)+'">'+(i+1)+' · '+label+'</button>').join('')+'</div>'+
      '<div class="speedLine"><b>'+num(G.flight(s,worker,gen))+' м/с</b><b>'+G.cargo(s,worker,gen)+' ед. за рейс</b>'+(worker?'<b>'+num(G.aircrew.digTime(gen))+' с/ед.</b>':'')+'</div>'+
-     hint(reason||(change?warning:desc))+
-     buy((reason?'Цена ':change?'Сменить поколение · ':current===gen?'Купить ещё · ':'Купить ')+num(cost)+coin,!offered);
+     hint(reason||(fee?'Открытие оплачивается один раз. Дрон отдельно — '+num(cost)+' монет.':change?warning:desc));
+    if(fee&&!reason){
+     right+=buy('Открыть поколение '+gen+' · '+num(fee)+coin,balance<fee,'unlock')
+    }else if(change||reason){
+     right+=buy((reason?'Цена · ':'Сменить поколение · ')+num(cost)+coin,!offered)
+    }else{
+     right+='<div class="fleetBuy">'+[1,5,10].map(n=>buy((n===1?'Купить':'×'+n)+' · '+num(cost*n)+coin,balance<cost*n,n===1?'buy':'buy'+n)).join('')+'</div>'
+    }
    }
-   if(!reason)footer=s.owned===G.TRACTOR?'После покупки трактора цена фиксирована.':'С трактором цены снизятся и перестанут расти.';
-   if(!reason&&balance<cost)footer='До покупки осталось собрать '+num(cost-balance)+' ед. снега.'
+   if(!reason)footer=fee?'Открытие не меняет состав парка.':num(cost)+' монет за дрон · без ограничения количества.';
+   if(!reason&&balance<(fee||cost))footer='Не хватает '+num((fee||cost)-balance)+' монет.'
   }else if(!bots.length){
-   right='<strong>'+names[id]+'</strong>'+hint(desc)+hint(s.owned<G.COMBINE?'Появится на стойке после покупки ручного комбайна.':'Загляни на стойку и выбери первое поколение.');
+   right='<strong>'+names[id]+'</strong>'+hint(desc)+hint(s.owned<G.COMBINE?'Нужен комбайн, фен или огнемёт.':'На стойке можно выбрать любое поколение.');
   }else{
    branch=true;
    const k=G.kit(s,worker),v=bots[0].gen;
    right=gearBranch(s,worker,'motor','Двигатель','м/с',l=>G.flight(s,worker,v)+.24*(l-k.motor))+
     gearBranch(s,worker,'hold','Отсек','ед.',l=>G.cargo({...s,kits:s.kits.map((o,i)=>i===+worker?{...o,hold:l}:o)},worker,v));
    if(worker){
-    unit=unit%bots.length;
-    const d=bots[unit],key='burner-'+s.drones.indexOf(d);
-    const locked=G.blocked(s,key),installed=d.burner;
-    const label=bots.length>1?'<button class="pickUnit" data-do="next">№ '+(unit+1)+' / '+bots.length+' ›</button>':'';
-    right+='<div class="branch burner"><div class="trait"><b>Мини-огнемёт</b><small>'+(installed?num(G.aircrew.burnerRate)+' ед./с · без рейсов':locked?'Обе ветки до 4/4':'Топит на месте')+'</small></div>'+label+
-     '<button class="rankUp" data-do="burn" '+(locked||installed||balance<G.price(s,key)||s.paid===G.total?'disabled':'')+'>'+(installed?'Готово':num(G.price(s,key))+coin)+'</button></div>'
-   }
-   footer=s.owned===G.TRACTOR?'С трактором двигатель и отсек дешевле на 75%.':worker?'С огнемётом монеты сразу идут на счёт.':'Отсек растёт вместе с вместимостью инвентаря.'
+    const waiting=bots.filter(G.needsBurner).length,price=G.burnerPrice(s),locked=G.burnerLock(s);
+    const count=(bots.length-waiting)+' / '+bots.length;
+    const batch=[1,5,10,'all'].map(n=>{
+     const qty=n==='all'?waiting:n,total=qty*price;
+     const label=n==='all'?'Все · '+qty:'×'+n;
+     return '<button class="fitBatch" data-fit="'+n+'" aria-label="Установить огнемёты, '+qty+' шт. за '+total+' монет" '+
+       (locked||qty>waiting||total>balance?'disabled':'')+'><b>'+label+'</b><small>'+num(total)+coin+'</small></button>'
+    }).join('');
+    right+='<div class="branch burner"><div class="trait"><b>Мини-огнемёт</b><small>Установлено '+count+'</small></div>'+
+     (waiting?'<div class="batch">'+batch+'</div>':'<strong class="allDone">✓ Оснащены все</strong>')+'</div>';
+    footer=!waiting?'Сборщики топят снег на месте.':locked||'Цена за всю партию. Огнемёты получат только сборщики без них.'
+   }else
+    footer=s.owned===G.TRACTOR?'С трактором двигатель и отсек дешевле на 75%.':'Отсек растёт вместе с вместимостью инвентаря.'
   }
   list.innerHTML='<div class="gearPane helpers'+(branch?' linked':'')+'"><div class="helperTypes">'+card+'</div><div class="'+(branch?'branches':'rackInfo')+'">'+right+'</div></div>';
   note.replaceChildren();
@@ -93,15 +104,21 @@ function createHelperShop(actions){
    if(a.type!==undefined){select(s,+a.type);actions.refresh();return}
    if(a.gen){gen=+a.gen;confirm=0;actions.refresh();return}
    if(a.do==='cancel'){confirm=0;actions.refresh();return}
-   if(a.do==='buy'&&rack){
+   if(a.do==='unlock'&&rack&&id!==2){
+    if(G.unlockDrone(s,worker,gen))actions.paid();
+    return
+   }
+   if(rack&&['buy','buy5','buy10'].includes(a.do)){
     if(id===2){
-     if(!R.buy(s))return;
-     actions.paid();finish(s.robots.length===1?'Серьёзно? Он и снег убирает? А я дома с него носки снимал.':'Ну, дружок, выбирай себе трибуну.');return
+     if(!R.buy(s,true))return;
+     s.journal.scanning=false;
+     actions.paid(s.robots.length===1?'Серьёзно? Он и снег убирает? А я дома с него носки снимал.':holding?'':'Ну, дружок, выбирай себе трибуну.');return
     }
     if(info.replace&&!confirm){confirm=info.replace;actions.refresh();return}
-    if(!G.buyDrone(s,worker,gen,confirm))return;
-    actions.paid();
-    finish(confirm?'Новый дрон на месте. Прежняя смена сдаёт последний рейс.':worker?'Ишь, сам копает. А я уж думал, до весны один тут буду.':'Эй, летучий, ведро-то верни! А за помощь спасибо.');confirm=0;return
+    const amount=a.do==='buy'?1:Number(a.do.slice(3));
+    if(!G.buyDrone(s,worker,gen,confirm,amount))return;
+    const replaced=confirm;confirm=0;
+    actions.paid(replaced?'Новый дрон на месте. Прежняя смена сдаёт последний рейс.':worker?'Ишь, сам копает. А я уж думал, до весны один тут буду.':'Эй, летучий, ведро-то верни! А за помощь спасибо.');return
    }
    if(rack)return;
    if(a.do==='hand'){
@@ -112,14 +129,12 @@ function createHelperShop(actions){
     const running=s.robots.filter(b=>b.mode==='run');
     if(running.length)actions.locate(running[cursor++%running.length]);return
    }
-   if(a.do==='next'){unit++;actions.refresh();return}
-   if(a.do==='burn'||a.skill){
-    const key=a.skill||'burner-'+s.drones.indexOf(bots[unit]);
-    if(G.buy(s,key,worker)){
-     actions.paid();if(a.do==='burn')finish('Маленький, а греет. Ещё бы чай заваривал.');else actions.refresh()
-    }
+   if(a.fit&&worker){
+    if(G.installBurners(s,a.fit==='all'?'all':+a.fit))actions.paid('Маленький, а греет. Ещё бы чай заваривал.');
+    return
    }
+   if(a.skill&&G.buy(s,a.skill,worker))actions.paid()
   })
  }
- return {show,select,turn(s,dir){select(s,(id+3+dir)%3);actions.refresh()},cancel(){confirm=0}}
+ return {show,select,turn(s,dir){select(s,(id+3+dir)%3);actions.refresh()},cancel(){confirm=0},open(s){select(s,id)}}
 }

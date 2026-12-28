@@ -1,8 +1,7 @@
 // Workers choose their own destination. Only couriers target the operator.
 function makeFlight(G){
  const {nodes,home,distance}=G;
- const bucket=G.tools[4];
- const burnerRate=bucket[2]*(1+.12*G.maxRank('size'))*(1+.1*G.maxRank('rate'))/bucket[3];
+ const burnerRate=G.stat(4,'size',G.maxRank('size'))*G.stat(4,'rate',G.maxRank('rate'));
  const digTime=gen=>.76-.12*(gen-1);
  function valid(s,n){return n&&s.clean[n.id]<n.amount&&!G.covered(s,n)}
  function pick(s,d,local){

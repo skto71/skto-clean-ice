@@ -227,7 +227,7 @@ action.onclick=toggle;
 start.onclick=begin;
 window.addEventListener('keydown',e=>{
  if(portrait.matches||e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;
- if(e.code==='Escape'||e.code==='KeyP'){if(mode==='album'){const zoom=by('detail').querySelector('.large');if(zoom)zoom.click();else setMode(beforeAlbum);return}if(mode==='confirm'){setMode('menu');return}if(mode==='layout'){controls.exit();return}if(mode==='pause'||mode==='shop')setMode('game');else if(mode==='game')setMode('pause');return}
+ if(e.code==='Escape'||e.code==='KeyP'){if(mode==='album'){const zoom=by('detail').querySelector('.large');if(zoom)zoom.click();else setMode(beforeAlbum);return}if(mode==='confirm'){setMode('menu');return}if(mode==='layout'){controls.exit();return}if(mode==='shop')closeShop();else if(mode==='pause')setMode('game');else if(mode==='game')setMode('pause');return}
  if(mode==='shop'&&(tab===0||tab===2)&&['ArrowLeft','ArrowRight'].includes(e.code)){
   e.preventDefault();const dir=e.code==='ArrowRight'?1:-1;
   if(tab===2)helperShop.turn(state,dir);else turnSlot(dir);return
@@ -296,9 +296,19 @@ function drawGuide(p,base){
  guide.classList.toggle('target',!base);
  guide.lastChild.textContent=(p.name||p.kind)+' · '+Math.max(.1,d).toFixed(1).replace('.',',')+' м'
 }
-let rackMode=false,slot=0,rackHelpers=false;
+let rackMode=false,slot=0,rackHelpers=false,shopLine='';
+function closeShop(){
+ if(R.held(state)){state.pitch=Math.min(-.5,state.pitch);needsSave=true;save()}
+ setMode('game');
+ if(shopLine)toast(shopLine,5);
+ shopLine=''
+}
+function purchaseDone(line=''){
+ if(line)shopLine=line;
+ paid();shop()
+}
 const helperShop=createHelperShop({
- paid,refresh:()=>shop(true),finish:robotFinish,
+ paid:purchaseDone,refresh:()=>shop(),finish:robotFinish,
  find:()=>{rackHelpers=true;findRack()},
  locate:b=>{
   const packed=R.pack(state);if(packed){needsSave=true;save()}
@@ -308,20 +318,21 @@ const helperShop=createHelperShop({
 });
 function enterShop(rack){
  if(mode!=='game'||(rack&&(R.held(state)||!G.facingRack(state))))return;
- rackMode=rack;
+ rackMode=rack;shopLine='';
  if(rack)goal=null;
- slot=rack?Math.min(state.owned+1,G.TRACTOR):state.level;
+ const offer=G.nextTool(state,true),next=G.nextTool(state);
+ slot=rack?(offer>=0?offer:next>=0?next:state.level):state.level;
  by('shop').classList.toggle('inspect',rack);
  by('shopTitle').textContent=rack?'Стойка':'Мастерская';
  tab=state.tractor.driving?4:rack&&rackHelpers?2:0;
- if(!tab)helperShop.select(state,state.robots.length?2:0);
+ helperShop.open(state);
  if(rack)rackHelpers=false;
- helperShop.cancel();setMode('shop');shop(true)
+ setMode('shop');shop(true)
 }
 const openShop=()=>enterShop(false),openRack=()=>enterShop(true);
 function turnSlot(dir){
- const count=rackMode?G.tools.length:Math.min(G.TORCH,state.owned)+1;
- slot=(slot+count+dir)%count;
+ const ids=rackMode?G.tools.map((_,i)=>i):G.handTools(state);
+ slot=ids[(ids.indexOf(slot)+ids.length+dir)%ids.length];
  shop(true)
 }
 function paid(){
@@ -337,20 +348,17 @@ function useTool(purchase){
  if(mode!=='shop'||tab!==0)return;
  if(purchase){
   if(!rackMode||!G.buy(state,'tool',slot))return;
-  paid()
- }else{
-  if(!G.equip(state,slot))return;
-  needsSave=true;save()
+  if(slot===G.TRACTOR)goal=state.tractor;
+  else if(state.level===slot){state.journal.scanning=false;cutWait=limit=0}
+  purchaseDone(G.lines[slot]);return
  }
- state.journal.scanning=false;needsSave=true;save();
- if(purchase&&slot===G.TRACTOR)goal=state.tractor;
- cutWait=limit=0;
- setMode('game');
- toast(purchase?G.lines[slot]:G.tools[slot][0]+' в работе',purchase?6:1.75)
+ if(!G.equip(state,slot))return;
+ state.journal.scanning=false;needsSave=true;save();cutWait=limit=0;
+ setMode('game');toast(G.tools[slot][0]+' в работе',1.75)
 }
 by('shopBtn').onclick=openShop;
 by('inspectRack').onclick=openRack;
-by('closeShop').onclick=()=>setMode('game');
+by('closeShop').onclick=closeShop;
 const tabs=Array.from(by('tabs').children);
 tabs.forEach((b,i)=>b.onclick=()=>{tab=i;helperShop.cancel();shop(true)});
 const rackTabs=Array.from(by('rackTabs').children);
@@ -362,7 +370,7 @@ function shop(reset=false){
  list.replaceChildren();by('balance').textContent=G.coins(s).toLocaleString('ru-RU');
  rackTabs.forEach((b,i)=>b.classList.toggle('selected',tab===[0,2,5][i]));
  by('shop').classList.toggle('equipment',tab===0||tab===2||tab===4);
- if(tab===5){showScanner(list,s);list.scrollTop=0;return}
+ if(tab===5){showScanner(list,s);list.scrollTop=reset?0:scroll;return}
  if(tab===2){
   helperShop.show(list,s,rackMode);list.scrollTop=reset?0:scroll;return
  }
@@ -403,9 +411,9 @@ function shop(reset=false){
  }
  let footer='';
  if(tab===1){
-   upgrade('bin','Вместимость','ед. снега',G.personal);
+   upgrade('bin','Вместимость рюкзака','ед. снега',G.binSize);
    upgrade('walk','Скорость ходьбы','м/с',G.velocity);
-   footer='За единицу сданного снега получаешь одну монету. Скорость можно поднять на 26%.'
+   footer='Рюкзак '+G.binSize(s)+' + '+G.tools[G.working(s)][0]+' '+G.bonus(s)+' = '+G.capacity(s)+' ед. снега.'
  }else{
    const count=G.done(s);
    item('Заречье · 24 ряда',count.toLocaleString('ru-RU')+' из '+G.total.toLocaleString('ru-RU')+' ед. снега собрано.',pct(s),null);
@@ -445,7 +453,8 @@ function hud(){
  if(goal?.mode&&(!s.robots.includes(goal)||goal.mode!=='run'||goal===around))goal=null;
  by('inspectRack').hidden=!byRack;
  by('inspectRack').classList.toggle('aboveDrop',!!(at&&carry));
- const affordable=!G.blocked(s,'tool')&&G.coins(s)>=G.price(s,'tool')&&!finished;
+ // Don't keep directing players back to cheaper tools they intentionally skipped.
+ const offer=G.nextTool(s,true),affordable=offer>s.owned&&!finished;
  if(goal===G.rack){if(byRack)goal=null}
  else if(goal===G.garage&&G.open(s,G.garage)){
    if(G.canThaw(s)||s.thaw>=3&&G.distance(s,V.depot)<2)goal=null
@@ -471,7 +480,7 @@ function hud(){
  by('thaw').hidden=!byGate;
  by('thaw').textContent=thawing?'Нагрев · '+Math.floor(s.thaw*100/3)+'%':'Отогреть замок';
  by('base').hidden=vehicleButton.hidden&&(!!inHand||!!around||!byGate&&(!at||!carry));by('drop').hidden=!at||!carry;
- const text=canTake?'Находка рядом':seeking?(signal.strength?'Сигнал · '+Math.ceil(signal.strength*5)+' / 5':'Искатель всякого · 15 м'):finished?'Арена готова':inHand?(place.ok?'Сектор '+G.sectors[place.sec].name+' · можно ставить':place.reason):around?'Робот · '+G.sectors[around.sec].name:thawing?'Отогреваю замок…':base&&at?'Сдай снег':full?(driving?'Бункер полон':'Ведро полное'):done===G.total?(carry?'Сдай остаток':s.tractor.load?'Сдай снег из трактора':s.carry?'Выйди и сдай снег':'Дроны в пути'):driving?(s.tractor.flames?'Трактор · огнемёты':'Бункер · '+carry+' / '+G.capacity(s)):active&&elapsed-lastScoop>1.8?'Подойди к снегу или повернись':goal?.pad&&!G.open(s,goal)&&G.distance(s,goal)<4.4?'Копай у метки · '+goal.pad.reduce((a,n)=>a+n.amount-s.clean[n.id],0)+' ед.':byRack?'Стойка · А1':goal===G.rack?'Посмотри на стойку у А1':affordable&&!active?'На стойке · '+G.tools[s.owned+1][0]:!done?'Начни у лестницы':ground+'  ·  '+G.tools[s.level][0];
+ const text=canTake?'Находка рядом':seeking?(signal.strength?'Сигнал · '+Math.ceil(signal.strength*5)+' / 5':'Искатель всякого · 15 м'):finished?'Арена готова':inHand?(place.ok?'Сектор '+G.sectors[place.sec].name+' · можно ставить':place.reason):around?'Робот · '+G.sectors[around.sec].name:thawing?'Отогреваю замок…':base&&at?'Сдай снег':full?(driving?'Бункер полон':'Ведро полное'):done===G.total?(carry?'Сдай остаток':s.tractor.load?'Сдай снег из трактора':s.carry?'Выйди и сдай снег':'Дроны в пути'):driving?(s.tractor.flames?'Трактор · огнемёты':'Бункер · '+carry+' / '+G.capacity(s)):active&&elapsed-lastScoop>1.8?'Подойди к снегу или повернись':goal?.pad&&!G.open(s,goal)&&G.distance(s,goal)<4.4?'Копай у метки · '+goal.pad.reduce((a,n)=>a+n.amount-s.clean[n.id],0)+' ед.':byRack?'Стойка · А1':goal===G.rack?'Посмотри на стойку у А1':affordable&&!active?'На стойке · '+G.tools[offer][0]:!done?'Начни у лестницы':ground+'  ·  '+G.tools[s.level][0];
  const id=[canTake,seeking,done,carry,s.level,at,active,text,G.coins(s),s.drones.length,!!inHand,!!around,byRack,R.active(s)].join();
  if(lastHud===id)return;lastHud=id;
  by('percent').textContent=pct(s);by('progress').style.width=100*done/G.total+'%';
@@ -522,7 +531,7 @@ function changeScanner(){
 }
 by('scanner').onclick=changeScanner;
 function showScanner(list,s){
- const owns=s.journal.scanner,blocked=R.held(s)||s.tractor.driving;
+ const owns=s.journal.scanner,blocked=owns&&R.held(s)||s.tractor.driving;
  const pane=document.createElement('div');pane.className='finderPane';
  pane.innerHTML='<div class="detectorArt"><svg><use href="#lens"/></svg><strong>15 м</strong></div><div><h3>Искатель всякого</h3><p>Чем ближе вещь, тем чаще и громче сигнал. Шкала работает и без звука.</p><p>Достань прибор, найди место и убери снег. Подойди пешком и нажми «Подобрать».</p><button class="cta"></button></div>';
  const button=pane.querySelector('button');
@@ -532,9 +541,10 @@ function showScanner(list,s){
   if(owns){changeScanner();return}
   if(!rackMode){rackHelpers=false;findRack();return}
   if(!Season.buy(s))return;
+  R.pack(s);
   if(s.journal.scene==='complete'){profile.plus=Season.snapshot(s);saveProfile()}
-  paid();nextPulse=0;goal=null;setMode('game');
-  toast('Искатель всякого! Ключи бы мне ещё от дома нашёл…',5)
+  nextPulse=0;goal=null;
+  purchaseDone('Искатель всякого! Ключи бы мне ещё от дома нашёл…')
  };
  list.append(pane);by('economy').textContent='Только в руках · Без улучшений · Ищет вещи и QR-карточки'
 }
@@ -574,13 +584,14 @@ function update(dt){
    }
   }
  }
- cutWait=Math.max(0,cutWait-dt);
+ // Carry the fraction of a frame past the deadline so upgrades feel consistent at 30 and 60 fps.
+ cutWait=active&&cutWait>0?cutWait-dt:Math.max(0,cutWait-dt);
  if(active){
   if(cutWait<=0){
     const allowance=limit+G.volume(s);
     const swept=G.scoop(s,allowance);
     if(swept.length){
-     cutWait=G.interval(s);limit=allowance%1;
+     cutWait+=G.interval(s);limit=allowance%1;
      for(let j=0;j<swept.length;j++){
       const id=swept[j];if(j<12)hit(G.nodes[id]);else changes.add(id)
      }
